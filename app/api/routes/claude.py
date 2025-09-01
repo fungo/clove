@@ -10,9 +10,10 @@ from tenacity import (
 from app.core.config import settings
 from app.core.exceptions import NoResponseError
 from app.dependencies.auth import AuthDep
-from app.models.claude import MessagesAPIRequest
+from app.models.claude import MessagesAPIRequest, CountTokensRequest
 from app.processors.claude_ai import ClaudeAIContext
 from app.processors.claude_ai.pipeline import ClaudeAIPipeline
+from app.processors.claude_ai.count_tokens_api_processor import CountTokensAPIProcessor
 from app.utils.retry import is_retryable_error, log_before_sleep
 
 router = APIRouter()
@@ -35,6 +36,33 @@ async def create_message(
     )
 
     context = await ClaudeAIPipeline().process(context)
+
+    if not context.response:
+        raise NoResponseError()
+
+    return context.response
+
+
+@router.post("/messages/count_tokens")
+@retry(
+    retry=retry_if_exception(is_retryable_error),
+    stop=stop_after_attempt(settings.retry_attempts),
+    wait=wait_fixed(settings.retry_interval),
+    before_sleep=log_before_sleep,
+    reraise=True,
+)
+async def count_tokens(
+    request: Request, count_request: CountTokensRequest, _: AuthDep
+) -> JSONResponse:
+    context = ClaudeAIContext(
+        original_request=request,
+    )
+    # Add count_tokens_request to context
+    context.count_tokens_request = count_request
+
+    # Process with count tokens processor
+    processor = CountTokensAPIProcessor()
+    context = await processor.process(context)
 
     if not context.response:
         raise NoResponseError()

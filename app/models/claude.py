@@ -190,3 +190,10 @@ class Message(BaseModel):
     ] = None
     stop_sequence: Optional[str] = None
     usage: Optional[Usage] = None
+
+
+class CountTokensRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    model: str = Field(default="claude-3-5-haiku-20241022")
+    messages: List[InputMessage]
+    system: Optional[str | List[TextContent]] = None
